@@ -11,13 +11,15 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      height: 100vh;
+      height: 100dvh;
       background: #f0f0f0;
       font-family: "Gill Sans", Calibri, sans-serif;
     }
     canvas {
       display: none;
-      background: #000;
+      position: fixed;
+      inset: 0;
+      background: #9be0fb;
     }
     #intro {
       position: fixed;
@@ -75,13 +77,14 @@
       bottom: 20px;
       width: 100%;
       justify-content: space-around;
-      padding: 0 30px;
+      box-sizing: border-box;
+      padding: 0 16px;
       z-index: 1000;
       touch-action: none; /* evita comportamiento táctil predeterminado */
     }
     #mobileControls button {
-      width: 100px;
-      height: 100px;
+      width: min(100px, 16dvh);
+      height: min(100px, 16dvh);
       font-size: 40px;
       border-radius: 20px;
       border: none;
@@ -125,7 +128,7 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-function isMobile() { return /Mobi|Android/i.test(navigator.userAgent); }
+function isMobile() { return navigator.maxTouchPoints > 0 || /Mobi|Android/i.test(navigator.userAgent); }
 
 // --- IMÁGENES ---
 const backgroundImg = new Image(); backgroundImg.src = "f1.jpg";
@@ -141,37 +144,38 @@ const maxFoods = 2, maxMisses = 5;
 const foodSpeedBase = 3, foodSpeedMax = 8, spawnIntervalBase = 1000, spawnIntervalMin = 400;
 let foodSpeed = foodSpeedBase, spawnInterval = spawnIntervalBase;
 
-// Ajuste canvas
+function spriteScale() {
+  return Math.min(canvas.width / 700, canvas.height / 500);
+}
+
 function resizeCanvas() {
-  if(isMobile()){
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-  } else {
-    canvas.width = 700;
-    canvas.height = 500;
+  const oldWidth = canvas.width;
+  const oldHeight = canvas.height;
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const size = PLAYER_SIZE * spriteScale();
+  const controls = document.getElementById("mobileControls");
+  const bottom = isMobile() ? controls.getBoundingClientRect().top : canvas.height - 20 * spriteScale();
+  const fraction = player ? player.x / (oldWidth - player.width) : 0.5;
+  player = {
+    width: size, height: size,
+    speed: 10 * canvas.width / 700,
+    x: fraction * (canvas.width - size),
+    y: bottom - size
+  };
+  for (const fruit of foods) {
+    const side = 40 * spriteScale();
+    fruit.x *= (canvas.width - side) / (oldWidth - fruit.width);
+    fruit.y *= canvas.height / oldHeight;
+    fruit.width = fruit.height = side;
   }
 }
 
-// Inicializa el juego
 function resetGame(){
-  resizeCanvas();
-  const scale = canvas.width / 700;
-
-  // calcular altura de botones
-  let buttonHeight = 0;
-  if(isMobile()){
-    const btnRect = document.getElementById("mobileControls").getBoundingClientRect();
-    buttonHeight = btnRect.height;
-  }
-
-  player = { 
-    width: PLAYER_SIZE*scale, 
-    height: PLAYER_SIZE*scale, 
-    speed: 10*scale,
-    x: canvas.width/2 - (PLAYER_SIZE*scale)/2,
-    y: isMobile() ? canvas.height - buttonHeight - 20 - (PLAYER_SIZE*scale) : canvas.height - ((PLAYER_SIZE + 20)*scale)
-  };
+  player = null;
   foods = [];
+  resizeCanvas();
+
   keysPressed = { left:false, right:false };
   score = 0;
   misses = 0;
@@ -219,7 +223,7 @@ function gameLoop(timestamp){
   if(!lastSpawn) lastSpawn = timestamp;
   if(timestamp-lastSpawn>spawnInterval && foods.length<maxFoods){
     let type = Math.random()<0.2?{img:cherryImg,life:true}:{img:strawberryImg,life:false};
-    let foodSize = 40*(canvas.width/700);
+    let foodSize = 40*spriteScale();
     foods.push({
       x: Math.random()*(canvas.width-foodSize),
       y: -foodSize,
@@ -231,7 +235,7 @@ function gameLoop(timestamp){
     lastSpawn = timestamp;
   }
 
-  foods.forEach(f => f.y += foodSpeed);
+  foods.forEach(f => f.y += foodSpeed * canvas.height / 500);
   foods = foods.filter(f=>{
     if(collide(player,f)){
       score++;
@@ -248,20 +252,25 @@ function gameLoop(timestamp){
   }
 
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  ctx.drawImage(backgroundImg,0,0,canvas.width,canvas.height);
+  const sceneWidth = Math.max(canvas.width, canvas.height * 1.4);
+  ctx.drawImage(backgroundImg, canvas.width - sceneWidth, 0, sceneWidth, canvas.height);
   ctx.drawImage(penguinImg, player.x, player.y, player.width, player.height);
   foods.forEach(f => ctx.drawImage(f.image, f.x, f.y, f.width, f.height));
 
-  ctx.fillStyle="#6a0dad";
-  ctx.font = `${28*(canvas.width/700)}px Comic Sans MS`;
-  ctx.textAlign="center";
-  ctx.fillText("Canasta de frutas", canvas.width/2, 35*(canvas.width/700));
+  const fontSize = Math.max(17, Math.min(26, 20 * spriteScale()));
+  const inset = 16;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#60257a";
+  ctx.font = "bold " + (fontSize * 1.3) + "px Georgia, serif";
+  ctx.fillText("Canasta de frutas", canvas.width / 2, fontSize * 1.7, canvas.width - 32);
 
-  ctx.textAlign="left";
-  ctx.fillStyle="black";
-  ctx.font = `${20*(canvas.width/700)}px Arial`;
-  ctx.fillText("Puntos: "+score, 10, 65*(canvas.width/700));
-  ctx.fillText("Vidas: "+(maxMisses-misses), 10, 90*(canvas.width/700));
+  const baseline = canvas.width < 760 ? fontSize * 3.4 : fontSize * 1.7;
+  ctx.font = "bold " + fontSize + "px Arial";
+  ctx.fillStyle = "#242037";
+  ctx.textAlign = "left";
+  ctx.fillText("Puntos: " + score, inset, baseline);
+  ctx.textAlign = "right";
+  ctx.fillText("Vidas: " + (maxMisses - misses), canvas.width - inset, baseline);
 
   requestAnimationFrame(gameLoop);
 }
@@ -276,22 +285,8 @@ document.getElementById("btnStart").addEventListener("click", ()=>{
   requestAnimationFrame(gameLoop);
 });
 
-// Ajuste al redimensionar
-window.addEventListener("resize", ()=>{
-  if(gameStarted){
-    resizeCanvas();
-    const scale = canvas.width / 700;
-    let buttonHeight = 0;
-    if(isMobile()){
-      const btnRect = document.getElementById("mobileControls").getBoundingClientRect();
-      buttonHeight = btnRect.height;
-    }
-    player.width = PLAYER_SIZE*scale;
-    player.height = PLAYER_SIZE*scale;
-    player.speed = 10*scale;
-    player.x = canvas.width/2 - player.width/2;
-    player.y = isMobile() ? canvas.height - buttonHeight - 20 - player.height : canvas.height - ((PLAYER_SIZE + 20)*scale);
-  }
+window.addEventListener("resize", () => {
+  if (gameStarted) resizeCanvas();
 });
 </script>
 
